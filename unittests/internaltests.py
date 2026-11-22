@@ -20,6 +20,8 @@ import typing as T
 import unittest
 
 import mesonbuild.mlog
+import mesonbuild.backend.backends
+import mesonbuild.build
 import mesonbuild.depfile
 import mesonbuild.dependencies.base
 import mesonbuild.dependencies.factory
@@ -887,6 +889,27 @@ class InternalTests(unittest.TestCase):
             self.assertEqual(ExternalProgram(str(script), silent=True).get_command(), [str(script)])
             with mock.patch('builtins.open', side_effect=PermissionError):
                 self.assertEqual(ExternalProgram(str(unreadable), silent=True).get_command(), [str(unreadable)])
+
+    def test_executable_serialisation_missing_interpreter(self) -> None:
+        '''
+        A script from the source tree used as a command, as in
+        custom_target(command: [files('gen.py'), ...]), whose #! interpreter
+        does not exist runs with the interpreter find_program() would use.
+        One whose interpreter exists runs as it is.
+        '''
+        with tempfile.TemporaryDirectory() as srcdir, tempfile.TemporaryDirectory() as builddir:
+            self._write_executable(Path(srcdir, 'gen.py'), '#!/nonexistent/usr/bin/env python3\n')
+            self._write_executable(Path(srcdir, 'run.py'), f'#!{sys.executable}\n')
+            env = get_fake_env(srcdir, builddir)
+            backend = mesonbuild.backend.backends.Backend(mesonbuild.build.Build(env))
+            gen = mesonbuild.mesonlib.File.from_source_file(srcdir, '', 'gen.py')
+            run = mesonbuild.mesonlib.File.from_source_file(srcdir, '', 'run.py')
+            gen_rel = gen.rel_to_builddir(env.source_dir)
+            run_rel = run.rel_to_builddir(env.source_dir)
+            self.assertEqual(backend.get_executable_serialisation([gen, 'out']).cmd_args,
+                             python_command + [gen_rel, 'out'])
+            self.assertEqual(backend.get_executable_serialisation([run, 'out']).cmd_args,
+                             [run_rel, 'out'])
 
     def test_version_compare(self):
         comparefunc = mesonbuild.mesonlib.version_compare_many

@@ -575,6 +575,11 @@ class Backend:
             exe_for_machine = MachineChoice.BUILD
         elif isinstance(exe, mesonlib.File):
             exe_cmd = [exe.rel_to_builddir(self.environment.source_dir)]
+            if not exe.is_built:
+                # A script in the source tree whose #! interpreter does not
+                # exist runs with the interpreter find_program() would use.
+                abs_exe = exe.absolute_path(self.environment.source_dir, self.environment.build_dir)
+                exe_cmd = programs.ExternalProgram._command_for_executable(abs_exe)[:-1] + exe_cmd
             exe_for_machine = MachineChoice.BUILD
         else:
             exe_cmd = [exe]
