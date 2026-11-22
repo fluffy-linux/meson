@@ -481,6 +481,9 @@ class OpensslSystemDependency(SystemDependency):
 
         # openssl >= 3 only
         self.version = self.clib_compiler.get_define('OPENSSL_VERSION_STR', '#include <openssl/opensslv.h>', [], [self])[0]
+        if self.version:
+            # A string literal: "3.5.4", quotes included.
+            self.version = self.version.strip('"')
         # openssl < 3 only
         if not self.version:
             version_hex = self.clib_compiler.get_define('OPENSSL_VERSION_NUMBER', '#include <openssl/opensslv.h>', [], [self])[0]

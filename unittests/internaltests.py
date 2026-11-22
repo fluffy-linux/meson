@@ -25,6 +25,7 @@ import mesonbuild.build
 import mesonbuild.depfile
 import mesonbuild.dependencies.base
 import mesonbuild.dependencies.factory
+import mesonbuild.dependencies.misc
 import mesonbuild.envconfig
 import mesonbuild.environment
 import mesonbuild.modules.gnome
@@ -796,6 +797,21 @@ class InternalTests(unittest.TestCase):
                     for link_arg in link_args:
                         for lib in ('pthread', 'm', 'c', 'dl', 'rt'):
                             self.assertNotIn(f'lib{lib}.a', link_arg, msg=link_args)
+
+    def test_openssl_system_dependency_version(self) -> None:
+        '''
+        The version of openssl found without pkg-config (method: 'system')
+        is OPENSSL_VERSION_STR without the quotes of its string literal.
+        '''
+        env = get_fake_env()
+        cc = mock.Mock()
+        cc.has_header.return_value = (True, False)
+        cc.get_define.return_value = ('"3.5.4"', False)
+        cc.find_library.return_value = ['-lcrypto']
+        env.coredata.compilers.host['c'] = cc
+        dep = mesonbuild.dependencies.misc.OpensslSystemDependency('libcrypto', env, {'native': MachineChoice.HOST})
+        self.assertTrue(dep.found())
+        self.assertEqual(dep.get_version(), '3.5.4')
 
     def test_program_version(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
