@@ -28,6 +28,7 @@ import mesonbuild.dependencies.factory
 import mesonbuild.dependencies.misc
 import mesonbuild.envconfig
 import mesonbuild.environment
+import mesonbuild.mdevenv
 import mesonbuild.modules.gnome
 import mesonbuild.scripts.env2mfile
 from mesonbuild import coredata
@@ -52,7 +53,7 @@ from mesonbuild.programs import ExternalProgram
 import mesonbuild.modules.pkgconfig
 from mesonbuild import utils
 
-from run_tests import get_fake_env, get_fake_options
+from run_tests import get_fake_env, get_fake_options, run_configure_inprocess
 
 from .helpers import *
 
@@ -946,6 +947,28 @@ class InternalTests(unittest.TestCase):
                              python_command + [gen_rel, 'out'])
             self.assertEqual(backend.get_executable_serialisation([run, 'out']).cmd_args,
                              [run_rel, 'out'])
+
+    def test_devenv_default_shell(self) -> None:
+        '''
+        Without $SHELL, `meson devenv` starts bash, Fluffy's shell (there is
+        no /bin/sh), with the rc file that sets up its prompt.
+        '''
+        with tempfile.TemporaryDirectory() as srcdir, tempfile.TemporaryDirectory() as builddir:
+            Path(srcdir, 'meson.build').write_text("project('devenv')\n", encoding='utf-8')
+            returncode, out, err = run_configure_inprocess(['setup', '--backend=none', builddir, srcdir])
+            self.assertEqual(returncode, 0, out + err)
+            parser = argparse.ArgumentParser()
+            mesonbuild.mdevenv.add_arguments(parser)
+            options = parser.parse_args(['-C', builddir])
+            cwd = os.getcwd()
+            try:
+                with mock.patch.dict(os.environ), mock.patch('os.execvpe') as execvpe:
+                    os.environ.pop('SHELL', None)
+                    mesonbuild.mdevenv.run(options)
+            finally:
+                os.chdir(cwd)  # run() changes into the build directory
+            args = execvpe.call_args.args[1]
+            self.assertEqual(args[:2], [os.path.realpath('/sw/bash/bin/bash'), '--rcfile'])
 
     def test_version_compare(self):
         comparefunc = mesonbuild.mesonlib.version_compare_many

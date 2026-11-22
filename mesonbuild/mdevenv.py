@@ -232,7 +232,8 @@ def run(options: argparse.Namespace) -> int:
                 args = [os.environ.get("COMSPEC", r"C:\WINDOWS\system32\cmd.exe")]
                 args += ['/k', f'prompt {prompt_prefix} $P$G']
         else:
-            args = [os.environ.get("SHELL", os.path.realpath("/bin/sh"))]
+            # Fluffy has no /bin/sh; its shell is bash.
+            args = [os.environ.get("SHELL", os.path.realpath("/sw/bash/bin/bash"))]
         if "bash" in args[0]:
             # Let the GC remove the tmp file
             tmprc = tempfile.NamedTemporaryFile(mode='w', encoding='utf-8')
