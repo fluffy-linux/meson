@@ -258,16 +258,54 @@ class ExternalProgram(Program):
                     if len(commands) > 0 and commands[0] == 'python3':
                         commands = mesonlib.python_command + commands[1:]
                 else:
+                    # A missing env (Fluffy has no /usr/bin/env) is left
+                    # out, and what it would have run is found below.
+                    if os.path.basename(commands[0]) == 'env' and not os.path.exists(commands[0]):
+                        commands = commands[1:]
                     # Replace python3 with the actual python3 that we are using
                     if commands[0] == '/usr/bin/env' and commands[1] == 'python3':
                         commands = mesonlib.python_command + commands[2:]
                     elif commands[0].split('/')[-1] == 'python3':
                         commands = mesonlib.python_command + commands[1:]
+                    elif not os.path.exists(commands[0]):
+                        # Any other missing interpreter (#!/bin/bash, or what
+                        # a missing env would have run) is looked for in
+                        # PATH by name.
+                        resolved = shutil.which(os.path.basename(commands[0]))
+                        if resolved:
+                            commands[0] = resolved
                 return commands + [script]
         except Exception as e:
             mlog.debug(str(e))
         mlog.debug(f'Unusable script {script!r}')
         return []
+
+    @staticmethod
+    def _missing_interpreter(script: str) -> bool:
+        '''
+        Whether the file starts with a #! line whose interpreter does not
+        exist, so that it can only be run through _shebang_to_cmd.
+        '''
+        try:
+            with open(script, 'rb') as f:
+                if f.read(2) != b'#!':
+                    return False
+                first_line = f.readline().decode('utf-8', errors='replace')
+            commands = first_line.split('#')[0].split(maxsplit=1)
+            return bool(commands) and not os.path.exists(commands[0])
+        except OSError:
+            return False
+
+    @classmethod
+    def _command_for_executable(cls, path: str) -> list[str]:
+        '''
+        The command that runs the executable file at path: the file
+        itself, unless it is a script whose #! interpreter does not exist,
+        which is run with the interpreter _shebang_to_cmd finds instead.
+        '''
+        if cls._missing_interpreter(path):
+            return cls._shebang_to_cmd(path) or [path]
+        return [path]
 
     def _is_executable(self, path: str) -> bool:
         suffix = os.path.splitext(path)[-1].lower()[1:]
@@ -285,7 +323,7 @@ class ExternalProgram(Program):
         trial = os.path.join(search_dir, name)
         if os.path.exists(trial):
             if self._is_executable(trial):
-                return [trial]
+                return self._command_for_executable(trial)
             # Now getting desperate. Maybe it is a script file that is
             # a) not chmodded executable, or
             # b) we are on windows so they can't be directly executed.
@@ -378,7 +416,7 @@ class ExternalProgram(Program):
             return self._search_windows_special_cases(name, command, exclude_paths)
         # On UNIX-like platforms, shutil.which() is enough to find
         # all executables whether in PATH or with an absolute path
-        return [command] if command is not None else []
+        return self._command_for_executable(command) if command is not None else []
 
     def runnable(self) -> bool:
         return self.found()

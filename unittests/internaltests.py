@@ -13,6 +13,7 @@ import os
 import pickle
 import stat
 import subprocess
+import sys
 import tempfile
 import textwrap
 import typing as T
@@ -824,6 +825,68 @@ class InternalTests(unittest.TestCase):
                             prog.get_version()
                     else:
                         self.assertEqual(prog.get_version(), expected)
+
+    @staticmethod
+    def _write_executable(path: Path, text: str) -> Path:
+        path.write_text(text, encoding='utf-8')
+        path.chmod(0o755)
+        return path
+
+    def test_program_missing_env(self) -> None:
+        '''
+        A script whose #! names an env that does not exist (Fluffy has no
+        /usr/bin/env) runs with what env would have run: Meson's own Python
+        for python3, anything else found in PATH.
+        '''
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bindir = Path(tmpdir, 'bin')
+            bindir.mkdir()
+            interp = self._write_executable(bindir / 'fluffy-interp', '')
+            gen_py = self._write_executable(Path(tmpdir, 'gen.py'), '#!/nonexistent/usr/bin/env python3\n')
+            gen_fi = self._write_executable(Path(tmpdir, 'gen.fi'), '#!/nonexistent/usr/bin/env fluffy-interp\n')
+            bare = self._write_executable(Path(tmpdir, 'bare'), '#!/nonexistent/usr/bin/env\n')
+            with mock.patch.dict(os.environ, {'PATH': str(bindir)}):
+                self.assertEqual(ExternalProgram(str(gen_py), silent=True).get_command(),
+                                 python_command + [str(gen_py)])
+                self.assertEqual(ExternalProgram(str(gen_fi), silent=True).get_command(),
+                                 [str(interp), str(gen_fi)])
+                # Nothing to run: the script is run as it is.
+                self.assertEqual(ExternalProgram(str(bare), silent=True).get_command(),
+                                 [str(bare)])
+
+    def test_program_missing_interpreter(self) -> None:
+        '''
+        A script whose #! interpreter does not exist (#!/bin/bash on Fluffy)
+        runs with the interpreter of that name in PATH, wherever the script
+        was found.  One that PATH lacks too is left as it is.
+        '''
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bindir = Path(tmpdir, 'bin')
+            bindir.mkdir()
+            interp = self._write_executable(bindir / 'fluffy-interp', '')
+            gen = self._write_executable(Path(tmpdir, 'gen'), '#!/nonexistent/bin/fluffy-interp -x\n')
+            gen_none = self._write_executable(Path(tmpdir, 'gen-none'), '#!/nonexistent/bin/fluffy-none\n')
+            with mock.patch.dict(os.environ, {'PATH': str(bindir)}):
+                self.assertEqual(ExternalProgram(str(gen), silent=True).get_command(),
+                                 [str(interp), '-x', str(gen)])
+                self.assertEqual(ExternalProgram('gen', search_dirs=[tmpdir], silent=True).get_command(),
+                                 [str(interp), '-x', str(gen)])
+                self.assertEqual(ExternalProgram(str(gen_none), silent=True).get_command(),
+                                 ['/nonexistent/bin/fluffy-none', str(gen_none)])
+
+    def test_program_existing_interpreter(self) -> None:
+        '''
+        An executable that is not a script, whose #! interpreter exists, or
+        that cannot be read is run as it is.
+        '''
+        with tempfile.TemporaryDirectory() as tmpdir:
+            binary = self._write_executable(Path(tmpdir, 'binary'), '\x7fELF')
+            script = self._write_executable(Path(tmpdir, 'script'), f'#!{sys.executable}\n')
+            unreadable = self._write_executable(Path(tmpdir, 'unreadable'), '#!/nonexistent/bin/sh\n')
+            self.assertEqual(ExternalProgram(str(binary), silent=True).get_command(), [str(binary)])
+            self.assertEqual(ExternalProgram(str(script), silent=True).get_command(), [str(script)])
+            with mock.patch('builtins.open', side_effect=PermissionError):
+                self.assertEqual(ExternalProgram(str(unreadable), silent=True).get_command(), [str(unreadable)])
 
     def test_version_compare(self):
         comparefunc = mesonbuild.mesonlib.version_compare_many
