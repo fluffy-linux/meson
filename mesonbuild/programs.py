@@ -404,7 +404,9 @@ class ExternalProgram(Program):
         if mesonlib.is_windows() and path:
             path = self._windows_sanitize_path(path)
         if exclude_paths:
-            paths = OrderedSet(path.split(os.pathsep)).difference(exclude_paths)
+            # os.get_exec_path() rather than a plain split: on Fluffy, whose
+            # PATH is /sw/*/bin, it expands the patterns into directories.
+            paths = OrderedSet(os.get_exec_path({'PATH': path})).difference(exclude_paths)
             path = os.pathsep.join(paths)
         command = shutil.which(name, path=path)
         if not command and mesonlib.is_os2():

@@ -890,6 +890,26 @@ class InternalTests(unittest.TestCase):
             with mock.patch('builtins.open', side_effect=PermissionError):
                 self.assertEqual(ExternalProgram(str(unreadable), silent=True).get_command(), [str(unreadable)])
 
+    def test_program_exclude_paths_pattern(self) -> None:
+        '''
+        A directory excluded from the search is left out of those a pattern
+        in PATH expands to.  Fluffy's PATH is /sw/*/bin, and its Python
+        expands such patterns in os.get_exec_path() and shutil.which().
+        '''
+        with tempfile.TemporaryDirectory() as tmpdir:
+            progs = []
+            for d in ('a', 'b'):
+                Path(tmpdir, d).mkdir()
+                progs.append(str(self._write_executable(Path(tmpdir, d, 'fluffy-prog'), '')))
+            pattern = os.path.join(tmpdir, '*')
+            if os.get_exec_path({'PATH': pattern}) == [pattern]:
+                raise unittest.SkipTest('this Python does not expand patterns in PATH')
+            with mock.patch.dict(os.environ, {'PATH': pattern}):
+                self.assertEqual(ExternalProgram('fluffy-prog', silent=True).get_command(), [progs[0]])
+                self.assertEqual(ExternalProgram('fluffy-prog', silent=True,
+                                                 exclude_paths=[os.path.dirname(progs[0])]).get_command(),
+                                 [progs[1]])
+
     def test_executable_serialisation_missing_interpreter(self) -> None:
         '''
         A script from the source tree used as a command, as in
