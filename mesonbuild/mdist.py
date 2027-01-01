@@ -372,6 +372,15 @@ def determine_archives_to_generate(options: argparse.Namespace) -> T.List[str]:
     for i in options.formats.split(','):
         if i not in archive_choices:
             sys.exit(f'Value "{i}" not one of permitted values {archive_choices}.')
+        # shutil says only "unknown archive format" when Python lacks the
+        # module that compresses it, and not before the archive is due.
+        try:
+            if i == 'bztar':
+                import bz2  # noqa: F401
+            elif i == 'xztar':
+                import lzma  # noqa: F401
+        except ImportError as e:
+            raise MesonException(f'Cannot make a {archive_extension[i]} archive: {e}')
         result.append(i)
     if len(i) == 0:
         sys.exit('No archive types specified.')
