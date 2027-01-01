@@ -24,7 +24,7 @@ from pathlib import Path
 from mesonbuild.environment import Environment
 from mesonbuild.tooldetect import detect_ninja
 from mesonbuild.mesonlib import (GIT, MesonException, RealPathAction, SimpleABC, get_meson_command, quiet_git,
-                                 windows_proof_rmtree, setup_vsenv, determine_worker_count, unwrap_err)
+                                 import_archive_module, windows_proof_rmtree, setup_vsenv, determine_worker_count, unwrap_err)
 from .options import OptionKey
 from mesonbuild.msetup import add_arguments as msetup_argparse
 from mesonbuild.wrap import wrap
@@ -372,13 +372,9 @@ def determine_archives_to_generate(options: argparse.Namespace) -> T.List[str]:
     for i in options.formats.split(','):
         if i not in archive_choices:
             sys.exit(f'Value "{i}" not one of permitted values {archive_choices}.')
-        # shutil says only "unknown archive format" when Python lacks the
-        # module that compresses it, and not before the archive is due.
+        # Before the files are copied.
         try:
-            if i == 'bztar':
-                import bz2  # noqa: F401
-            elif i == 'xztar':
-                import lzma  # noqa: F401
+            import_archive_module(archive_extension[i])
         except ImportError as e:
             raise MesonException(f'Cannot make a {archive_extension[i]} archive: {e}')
         result.append(i)

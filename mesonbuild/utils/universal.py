@@ -14,6 +14,7 @@ import sys
 import stat
 import time
 import abc
+import importlib
 import multiprocessing
 import platform, subprocess, operator, os, shlex, shutil, re
 import collections
@@ -131,6 +132,7 @@ __all__ = [
     'get_wine_shortpath',
     'git',
     'has_path_sep',
+    'import_archive_module',
     'is_aix',
     'is_android',
     'is_ascii_string',
@@ -2360,6 +2362,19 @@ class OrderedSet(T.MutableSet[_T]):
     def difference_update(self, iterable: T.Iterable[_T]) -> None:
         for item in iterable:
             self.discard(item)
+
+def import_archive_module(filename: str) -> None:
+    """
+    Import the module that Python compresses this archive with
+
+    shutil says only "unknown archive format" when Python was built, or
+    installed, without it.  The ImportError names it.
+    """
+    for suffixes, module in ((('.tar.bz2', '.tbz2'), 'bz2'),
+                             (('.tar.xz', '.txz'), 'lzma'),
+                             (('.tar.zst', '.tzst'), 'compression.zstd')):
+        if filename.endswith(suffixes):
+            importlib.import_module(module)
 
 def relpath(path: T.Union[str, Path], start: T.Union[str, Path]) -> str:
     # On Windows a relative path can't be evaluated for paths on two different

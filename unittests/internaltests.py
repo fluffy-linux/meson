@@ -31,6 +31,7 @@ import mesonbuild.environment
 import mesonbuild.mdevenv
 import mesonbuild.modules._qt
 import mesonbuild.modules.gnome
+import mesonbuild.mdist
 import mesonbuild.mtest
 import mesonbuild.scripts.env2mfile
 from mesonbuild import coredata
@@ -54,6 +55,7 @@ from mesonbuild.dependencies.pkgconfig import PkgConfigDependency, PkgConfigInte
 from mesonbuild.programs import ExternalProgram
 import mesonbuild.modules.pkgconfig
 from mesonbuild import utils
+from mesonbuild.wrap.wrap import Resolver, WrapException
 
 from run_tests import get_fake_env, get_fake_options, run_configure_inprocess
 
@@ -100,6 +102,29 @@ class InternalTests(unittest.TestCase):
         with mock.patch('mesonbuild.modules._qt.ET.parse', side_effect=ImportError('No module named expat')):
             with self.assertRaisesRegex(MesonException, 'Unable to parse resource file /p.qrc: No module named expat'):
                 mesonbuild.modules._qt.QtBaseModule._qrc_nodes(state, '/p.qrc')
+
+    def test_archives_without_their_module(self):
+        for extension, module in (('bz2', 'bz2'), ('xz', 'lzma'), ('zst', 'compression.zstd')):
+            with self.subTest(extension), tempfile.TemporaryDirectory() as d, \
+                    mock.patch.dict(sys.modules, {module: None}):
+                subprojects = Path(d, 'subprojects')
+                files = subprojects / 'packagefiles'
+                files.mkdir(parents=True)
+                (files / f'a.tar.{extension}').touch()
+                (subprojects / 'source.wrap').write_text(
+                    f'[wrap-file]\nsource_filename = a.tar.{extension}\n', encoding='utf-8')
+                wraps = Resolver(d, 'subprojects', silent=True)
+                with self.assertRaisesRegex(WrapException, f'failed to unpack archive.*{module}'):
+                    wraps.resolve('source')
+                wraps.wrap = mock.Mock(values={'patch_filename': f'a.tar.{extension}'},
+                                       filesdir=str(files))
+                wraps.wrap.get = wraps.wrap.values.__getitem__
+                with self.assertRaisesRegex(WrapException, f'failed to unpack archive.*{module}'):
+                    wraps.apply_patch('patch')
+                if extension != 'zst':
+                    with self.assertRaisesRegex(MesonException, f'Cannot make a .tar.{extension} archive.*{module}'):
+                        mesonbuild.mdist.determine_archives_to_generate(
+                            argparse.Namespace(formats={'bz2': 'bztar', 'xz': 'xztar'}[extension]))
 
     def test_version_number(self):
         self.assertEqual(search_version('foobar 1.2.3'), '1.2.3')

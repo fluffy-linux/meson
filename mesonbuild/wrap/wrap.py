@@ -683,8 +683,9 @@ class Resolver:
             os.mkdir(self.dirname)
             extract_dir = self.dirname
         try:
+            mesonlib.import_archive_module(path)
             shutil.unpack_archive(path, extract_dir)
-        except OSError as e:
+        except (ImportError, OSError) as e:
             raise WrapException(f'failed to unpack archive with error: {str(e)}') from e
 
     def _get_git(self, packagename: str) -> None:
@@ -934,6 +935,10 @@ class Resolver:
             raise WrapException(m)
         if 'patch_filename' in self.wrap.values:
             path = self._get_file_internal('patch', packagename)
+            try:
+                mesonlib.import_archive_module(path)
+            except ImportError as e:
+                raise WrapException(f'failed to unpack archive with error: {e}') from e
             try:
                 shutil.unpack_archive(path, self.subdir_root)
             except Exception:
