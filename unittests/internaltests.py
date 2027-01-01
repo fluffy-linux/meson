@@ -29,6 +29,7 @@ import mesonbuild.dependencies.misc
 import mesonbuild.envconfig
 import mesonbuild.environment
 import mesonbuild.mdevenv
+import mesonbuild.modules._qt
 import mesonbuild.modules.gnome
 import mesonbuild.mtest
 import mesonbuild.scripts.env2mfile
@@ -93,6 +94,12 @@ class InternalTests(unittest.TestCase):
                     test.complete()
                 self.assertIn('expat', error.call_args.args[0])
                 self.assertEqual(test.res, result)
+
+    def test_qrc_without_expat(self):
+        state = mock.Mock(environment=mock.Mock(source_dir=''), subdir='')
+        with mock.patch('mesonbuild.modules._qt.ET.parse', side_effect=ImportError('No module named expat')):
+            with self.assertRaisesRegex(MesonException, 'Unable to parse resource file /p.qrc: No module named expat'):
+                mesonbuild.modules._qt.QtBaseModule._qrc_nodes(state, '/p.qrc')
 
     def test_version_number(self):
         self.assertEqual(search_version('foobar 1.2.3'), '1.2.3')
