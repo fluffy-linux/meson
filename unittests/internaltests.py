@@ -30,6 +30,7 @@ import mesonbuild.envconfig
 import mesonbuild.environment
 import mesonbuild.mdevenv
 import mesonbuild.modules.gnome
+import mesonbuild.mtest
 import mesonbuild.scripts.env2mfile
 from mesonbuild import coredata
 from mesonbuild.compilers.c import ClangCCompiler, GnuCCompiler
@@ -74,6 +75,24 @@ class InternalTests(unittest.TestCase):
         self.assertFalse(machine('android', 'android').is_ohos())
         # A non-Android system with an 'ohos' subsystem is not OHOS either.
         self.assertFalse(machine('linux', 'ohos').is_ohos())
+
+    def test_gtest_without_expat(self):
+        # The exit status still says how the test ended.
+        for status, result in ((0, mesonbuild.mtest.TestResult.OK), (3, mesonbuild.mtest.TestResult.FAIL)):
+            with self.subTest(status), tempfile.TemporaryDirectory() as d:
+                Path(d, 'g.xml').write_text('<testsuites/>', encoding='utf-8')
+                serialised = mock.Mock(workdir=d, expected_exitcode=0, expected_fail=False,
+                                       protocol=mesonbuild.mtest.TestProtocol.GTEST)
+                serialised.name = 'g'
+                test = mesonbuild.mtest.TestRun(serialised, {}, 'g', None, False, False, False)
+                test.res = mesonbuild.mtest.TestResult.RUNNING
+                test.starttime = 0
+                test.returncode = status
+                with mock.patch('mesonbuild.mtest.et.parse', side_effect=ImportError('No module named expat')), \
+                        mock.patch('mesonbuild.mlog.error') as error:
+                    test.complete()
+                self.assertIn('expat', error.call_args.args[0])
+                self.assertEqual(test.res, result)
 
     def test_version_number(self):
         self.assertEqual(search_version('foobar 1.2.3'), '1.2.3')

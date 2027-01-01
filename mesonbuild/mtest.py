@@ -1135,8 +1135,9 @@ class TestRunGTest(TestRunExitCode):
             # reason, like the rpath for libgtest isn't properly set. ExitCode
             # will handle the failure, don't generate a stacktrace.
             pass
-        except et.ParseError as e:
+        except (ImportError, et.ParseError) as e:
             # ExitCode will handle the failure, don't generate a stacktrace.
+            # (ImportError: a Python without expat.)
             mlog.error(f'Unable to parse {filename}: {e!s}')
 
         super().complete()
