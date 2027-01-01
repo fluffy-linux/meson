@@ -326,8 +326,8 @@ class QtBaseModule(ExtensionModule):
             return rcc_dirname, result
         except MesonException:
             raise
-        except Exception:
-            raise MesonException(f'Unable to parse resource file {abspath}')
+        except Exception as e:
+            raise MesonException(f'Unable to parse resource file {abspath}: {e}')
 
     def _parse_qrc_deps(self, state: ModuleState, rcc_file_: FileOrString) -> T.List[File]:
         result: T.List[File] = []
